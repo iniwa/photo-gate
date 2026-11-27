@@ -31,6 +31,7 @@ export const Layout: FC<{
           <meta name="theme-color" content="#131316" />
           <title>{title} - photo-gate</title>
           <link rel="stylesheet" href="/styles-v3.css" />
+          <link rel="stylesheet" href="/sharing-ui-v1.css" />
           {!isAdmin ? <script src="/app.js" defer></script> : null}
           {head}
         </head>

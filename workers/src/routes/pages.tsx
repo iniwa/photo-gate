@@ -388,30 +388,34 @@ function AlbumDetailPage({
     <Layout
       title={title}
       authenticated
-      head={downloadEnabled ? <script type="module" src="/batch-download-v1.js"></script> : undefined}
+      head={downloadEnabled && photos.length > 0 ? <script type="module" src="/batch-download-v2.js"></script> : undefined}
     >
       <div class="album-detail-header">
         <a class="detail-back-link" href="/albums">
-          ← アルバム
+          ← アルバム一覧へ
         </a>
         <h1>{title}</h1>
         <span class="photo-count">{photos.length}枚</span>
       </div>
-      {downloadEnabled ? (
+      {downloadEnabled && photos.length > 0 ? (
         <form
           method="post"
           action={`/download/${albumId}/selection`}
           class="selection-form"
           data-batch-download-base={`/download/${albumId}`}
         >
+          <p class="selection-help">写真をタップして拡大できます。保存する写真は右上の丸にチェックを入れてください。</p>
           {timeline}
           <div class="selection-bar">
-            <select name="variant" class="selection-variant">
-              <option value="thumb">低画質 (WebP)</option>
-              <option value="preview">高画質 (JPEG)</option>
-            </select>
+            <label class="selection-quality">
+              保存する画質
+              <select name="variant" class="selection-variant">
+                <option value="thumb">軽量（WebP）</option>
+                <option value="preview">高画質（JPEG）</option>
+              </select>
+            </label>
             <button type="submit" class="selection-submit">
-              ダウンロードリンクを表示
+              個別保存リンク
             </button>
           </div>
         </form>
@@ -458,13 +462,13 @@ function PhotoPreviewPage({
       <div class="preview-topbar">
         <div class="preview-topbar-row">
           <a class="preview-back" href={`/albums/${albumId}`}>
-            ← {albumTitle}
+            ← 写真一覧へ
           </a>
           <span class="preview-position tabular">
             {position} / {total}
           </span>
         </div>
-        <p class="preview-title">{photo.title}</p>
+        <p class="preview-title">{albumTitle} ・ {photo.title}</p>
       </div>
       <div class="preview-stage">
         <img
@@ -476,11 +480,11 @@ function PhotoPreviewPage({
       <div class="preview-bottombar">
         {prevHref !== undefined ? (
           <a class="preview-nav" data-nav="prev" href={prevHref}>
-            前へ
+            ← 前へ
           </a>
         ) : (
           <span class="preview-nav preview-nav-disabled" aria-hidden="true">
-            前へ
+            ← 前へ
           </span>
         )}
         {downloadEnabled ? (
@@ -490,25 +494,25 @@ function PhotoPreviewPage({
             </summary>
             <div class="preview-download-menu">
               <a class="preview-download-link" href={`/download/${albumId}/thumb/${photo.id}`} download>
-                低画質 (WebP)
+                軽量（WebP）
               </a>
               <a
                 class="preview-download-link"
                 href={`/download/${albumId}/preview/${photo.id}`}
                 download
               >
-                高画質 (JPEG)
+                高画質（JPEG）
               </a>
             </div>
           </details>
         ) : null}
         {nextHref !== undefined ? (
           <a class="preview-nav" data-nav="next" href={nextHref}>
-            次へ
+            次へ →
           </a>
         ) : (
           <span class="preview-nav preview-nav-disabled" aria-hidden="true">
-            次へ
+            次へ →
           </span>
         )}
       </div>

@@ -458,7 +458,9 @@ describe('GET /albums/:albumId', () => {
     const text = await res.text()
     expect(text).toContain(`action="/download/${ALBUM_ID}/selection"`)
     expect(text).toContain(`data-batch-download-base="/download/${ALBUM_ID}"`)
-    expect(text).toContain('type="module" src="/batch-download-v1.js"')
+    expect(text).toContain('type="module" src="/batch-download-v2.js"')
+    expect(text).toContain('保存する画質')
+    expect(text).toContain('個別保存リンク')
     expect(text).toContain('aria-label="「First」を選択"')
     expect(text).toContain('aria-label="「Second」を選択"')
   })
@@ -567,7 +569,7 @@ describe('GET /albums/:albumId', () => {
     expect(text).not.toContain('selection')
     expect(text).not.toContain('name="photoId"')
     expect(text).not.toContain('name="variant"')
-    expect(text).not.toContain('/batch-download-v1.js')
+    expect(text).not.toContain('/batch-download-')
   })
 
   it('download_enabled=1 multi-select form: no RAW option in variant select', async () => {

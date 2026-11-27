@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { applyD1Migrations } from 'cloudflare:test'
 import { env, exports as workerExports } from 'cloudflare:workers'
 import type { Env } from '../src/types/env.js'
+import { AdminPermissionRepository } from '../src/services/admin-permission-repository.js'
 import { hashPassword } from '../src/services/auth-crypto.js'
 import { PBKDF2_PRODUCTION_ITERATIONS } from '../src/services/login-policy.js'
 
@@ -127,6 +128,39 @@ describe('Worker binding integration', () => {
     expect(download.headers.get('content-disposition')).toContain('attachment; filename=')
     expect(download.headers.get('cache-control')).toBe('private, no-store')
     expect(await bytesAsText(download)).toBe('preview-bytes')
+  })
+
+  it('removes the album and denies its bookmarked routes in the same viewer session after revoke', async () => {
+    const login = await fetchWorker('/api/auth/login', {
+      method: 'POST',
+      headers: {
+        Origin: ORIGIN,
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'CF-Connecting-IP': '203.0.113.13',
+      },
+      body: new URLSearchParams({ userId: USER_ID, password: PASSWORD }).toString(),
+    })
+    expect(login.status).toBe(303)
+    const headers = { Cookie: cookieFrom(login) }
+    expect((await fetchWorker(`/albums/${ALBUM_ID}/photos/${PHOTO_ID}`, { headers })).status).toBe(200)
+
+    const permissions = new AdminPermissionRepository(integrationEnv.DB)
+    await permissions.revokePermission(ALBUM_ID, USER_ID)
+    try {
+      const albums = await fetchWorker('/albums', { headers })
+      expect(albums.status).toBe(200)
+      expect(await albums.text()).not.toContain(`href="/albums/${ALBUM_ID}"`)
+      for (const path of [
+        `/albums/${ALBUM_ID}`,
+        `/albums/${ALBUM_ID}/photos/${PHOTO_ID}`,
+        `/img/${ALBUM_ID}/preview/${PHOTO_ID}`,
+        `/download/${ALBUM_ID}/preview/${PHOTO_ID}`,
+      ]) {
+        expect((await fetchWorker(path, { headers })).status).toBe(403)
+      }
+    } finally {
+      await permissions.grantPermission(ALBUM_ID, USER_ID, NOW)
+    }
   })
 
   it('enforces the configured account limiter before an invalid login reaches D1', async () => {

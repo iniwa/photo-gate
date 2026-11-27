@@ -20,7 +20,7 @@ export function AdminHome() {
         <nav class="admin-nav" aria-label="管理メニュー">
           <ul class="admin-nav-list">
             <li><a class="admin-nav-link" href="/admin/users">ユーザー一覧</a></li>
-            <li><a class="admin-nav-link" href="/admin/albums">アルバム一覧</a></li>
+            <li><a class="admin-nav-link" href="/admin/albums">アルバムの共有設定</a></li>
             <li><a class="admin-nav-link" href="/admin/permissions">権限一覧</a></li>
             <li><a class="admin-nav-link" href="/admin/ops">運用サマリ</a></li>
             <li><a class="admin-nav-link" href="/admin/sync">同期状態</a></li>
@@ -158,26 +158,33 @@ export function AdminAlbumsPage({
   const catalogEntries = catalog.status === 'available' ? catalog.albums : []
 
   return (
-    <Layout title="アルバム一覧" area="admin">
+    <Layout title="アルバムの共有設定" area="admin">
       <a class="admin-back-link" href="/admin">
         ← 管理コンソールへ
       </a>
-      <h1 class="admin-page-title">アルバム一覧</h1>
-      <p class="admin-notice admin-notice-info">
-        共有手順: カタログを更新 → 同期対象を設定 → 同期 → 有効化 → 権限を付与。準備状態は安全な集計情報だけで確認できます。
-      </p>
-      <form class="admin-form admin-panel" method="post" action="/admin/albums/create">
+      <h1 class="admin-page-title">アルバムの共有設定</h1>
+      <nav class="admin-panel" aria-label="共有手順">
+        <h2 class="admin-section-heading">共有手順</h2>
+        <ol class="admin-share-steps">
+          <li><a href="#create-album">アルバムを作成</a>し、写真の保存を許可するか選びます。</li>
+          <li><a href="/admin/sync#catalog-refresh">カタログを更新</a>し、<a href="#album-list">アルバム一覧</a>で同期対象を設定します。</li>
+          <li><a href="/admin/sync#image-sync">画像を同期</a>し、アルバムの共有準備を確認します。</li>
+          <li>アルバムを有効化し、そのアルバムの「権限を付与」から共有先を選びます。</li>
+        </ol>
+      </nav>
+      <form id="create-album" class="admin-form admin-panel" method="post" action="/admin/albums/create">
         <h2 class="admin-section-heading">アルバムを作成</h2>
+        <p class="admin-meta">作成直後は無効です。同期が完了してから有効化します。</p>
         <label class="admin-field">
-          アルバムID
+          共有用アルバムID（半角英数字・ハイフン・アンダースコア）
           <input type="text" name="albumId" required />
         </label>
         <label class="admin-field">
-          タイトル
+          閲覧者に表示するタイトル
           <input type="text" name="title" required />
         </label>
         <label class="admin-field">
-          PhotoPrism album UID
+          元のPhotoPrismアルバムのUID
           <input type="text" name="photoprismAlbumUid" required />
         </label>
         <label class="admin-field">
@@ -185,7 +192,7 @@ export function AdminAlbumsPage({
           <input type="text" name="expiresAt" placeholder="YYYY-MM-DDTHH:mm:ss.sssZ または空" />
         </label>
         <label class="admin-field">
-          ダウンロード
+          閲覧者による写真の保存
           <select name="downloadEnabled">
             <option value="0" selected>不可</option>
             <option value="1">許可</option>
@@ -193,87 +200,20 @@ export function AdminAlbumsPage({
         </label>
         <button type="submit" class="admin-button admin-button-primary">作成</button>
       </form>
+      <h2 id="album-list" class="admin-section-heading">アルバム一覧</h2>
       {albums.length === 0 ? (
         <p class="admin-notice admin-notice-empty">アルバムがありません</p>
       ) : (
-        <div class="admin-table-scroll">
-          <table class="admin-table">
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>タイトル</th>
-                <th>状態</th>
-                <th>共有準備</th>
-                <th>有効期限</th>
-                <th>ダウンロード</th>
-                <th>作成日時</th>
-                <th>更新日時</th>
-                <th>操作</th>
-              </tr>
-            </thead>
-            <tbody>
-              {albums.map((a) => (
-                <tr key={a.id}>
-                  <td>{a.id}</td>
-                  <td>{a.title}</td>
-                  <td>{a.enabled === 1 ? '有効' : '無効'}</td>
-                  <td>{readinessByAlbumId.get(a.id)?.label ?? '状態確認不可'}</td>
-                  <td>{a.expires_at === null ? 'なし' : a.expires_at}</td>
-                  <td>{a.download_enabled === 1 ? '許可' : '不可'}</td>
-                  <td>{a.created_at}</td>
-                  <td>{a.updated_at}</td>
-                  <td>
-                    <div class="admin-action-group">
-                      {a.enabled === 1 ? (
-                        <form class="admin-row-form" method="post" action="/admin/albums/disable">
-                          <input type="hidden" name="albumId" value={a.id} />
-                          <button type="submit" class="admin-button admin-button-secondary">無効化</button>
-                        </form>
-                      ) : (
-                        <form class="admin-row-form" method="post" action="/admin/albums/enable">
-                          <input type="hidden" name="albumId" value={a.id} />
-                          <button type="submit" class="admin-button admin-button-secondary">有効化</button>
-                        </form>
-                      )}
-                      <form class="admin-row-form" method="post" action="/admin/albums/update-public-metadata">
-                        <input type="hidden" name="albumId" value={a.id} />
-                        <input type="text" name="title" value={a.title} required />
-                        <input type="text" name="expiresAt" value={a.expires_at ?? ''} placeholder="YYYY-MM-DDTHH:mm:ss.sssZ または空" />
-                        <select name="downloadEnabled">
-                          <option value="0" selected={a.download_enabled === 0}>不可</option>
-                          <option value="1" selected={a.download_enabled === 1}>許可</option>
-                        </select>
-                        <button type="submit" class="admin-button admin-button-secondary">メタデータ更新</button>
-                      </form>
-                      {catalogEntries.length > 0 ? (
-                        <form class="admin-row-form" method="post" action="/admin/albums/sync-target-upsert">
-                          <input type="hidden" name="albumId" value={a.id} />
-                          <select name="catalogId" required>
-                            {catalogEntries.map(entry => (
-                              <option key={entry.catalogId} value={entry.catalogId}>
-                                {entry.title} ({entry.photoCount !== null ? `${entry.photoCount}枚` : '不明'}, {entry.updatedAt ?? '不明'})
-                              </option>
-                            ))}
-                          </select>
-                          <button type="submit" class="admin-button admin-button-secondary">同期ターゲット設定</button>
-                        </form>
-                      ) : (
-                        <p class="admin-notice admin-notice-empty">カタログ未取得</p>
-                      )}
-                      <form class="admin-row-form" method="post" action="/admin/albums/sync-target-remove">
-                        <input type="hidden" name="albumId" value={a.id} />
-                        <button type="submit" class="admin-button admin-button-secondary">同期ターゲット削除</button>
-                      </form>
-                      <form class="admin-row-form" method="post" action="/admin/albums/confirm-delete">
-                        <input type="hidden" name="albumId" value={a.id} />
-                        <button type="submit" class="admin-button admin-button-danger">削除確認プレビュー</button>
-                      </form>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div class="admin-album-list">
+          {albums.map((album) => (
+            <AdminAlbumCard
+              key={album.id}
+              album={album}
+              readiness={readinessByAlbumId.get(album.id)}
+              catalogEntries={catalogEntries}
+              catalogAvailable={catalog.status === 'available'}
+            />
+          ))}
         </div>
       )}
       {hasMore && lastId !== undefined ? (
@@ -284,6 +224,109 @@ export function AdminAlbumsPage({
         </nav>
       ) : null}
     </Layout>
+  )
+}
+
+function AdminAlbumCard({
+  album,
+  readiness,
+  catalogEntries,
+  catalogAvailable,
+}: {
+  album: AdminAlbumPage['albums'][number]
+  readiness: AdminAlbumReadiness | undefined
+  catalogEntries: AdminAlbumCatalogEntry[]
+  catalogAvailable: boolean
+}) {
+  const status = readiness?.status
+  const needsTarget = status === 'target-not-configured' || status === 'target-needs-refresh'
+  return (
+    <article class="admin-panel admin-album-card">
+      <div class="admin-album-heading">
+        <h3>{album.title}</h3>
+        <p class="admin-meta">ID {album.id}</p>
+        <p class="admin-share-status">共有準備 <strong>{readiness?.label ?? '状態確認不可'}</strong></p>
+        <p class="admin-meta">
+          {album.enabled === 1 ? '有効' : '無効'} ・ 写真の保存 {album.download_enabled === 1 ? '許可' : '不可'} ・ 有効期限 {album.expires_at ?? 'なし'}
+        </p>
+      </div>
+      <details open={needsTarget}>
+        <summary>同期対象を設定</summary>
+        <a href="/admin/sync#catalog-refresh">カタログの更新へ</a>
+        {catalogEntries.length > 0 ? (
+          <form class="admin-form" method="post" action="/admin/albums/sync-target-upsert">
+            <input type="hidden" name="albumId" value={album.id} />
+            <label class="admin-field">
+              同期するPhotoPrismアルバム
+              <select name="catalogId" required>
+                <option value="" selected disabled>アルバムを選択</option>
+                {catalogEntries.map(entry => (
+                  <option key={entry.catalogId} value={entry.catalogId}>
+                    {entry.title} ({entry.photoCount !== null ? `${entry.photoCount}枚` : '不明'}, {entry.updatedAt ?? '不明'})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button type="submit" class="admin-button admin-button-primary">同期対象を保存</button>
+          </form>
+        ) : (
+          <p class="admin-meta">{catalogAvailable ? 'カタログに選べるアルバムがありません' : 'カタログ未取得'}</p>
+        )}
+      </details>
+      <div class="admin-share-actions">
+        <a class={status === 'sync-pending' ? 'admin-button admin-button-primary' : 'admin-button admin-button-secondary'} href="/admin/sync#image-sync">
+          画像同期と結果の確認
+        </a>
+        {album.enabled === 0 ? (
+          <form method="post" action="/admin/albums/enable">
+            <input type="hidden" name="albumId" value={album.id} />
+            <button type="submit" class={status === 'activation-required' ? 'admin-button admin-button-primary' : 'admin-button admin-button-secondary'}>有効化</button>
+          </form>
+        ) : null}
+        <a class={status === 'permission-required' ? 'admin-button admin-button-primary' : 'admin-button admin-button-secondary'} href={`/admin/permissions?album=${album.id}#grant-permission`}>
+          権限を付与
+        </a>
+      </div>
+      <details>
+        <summary>アルバム情報の編集・管理</summary>
+        <form class="admin-form" method="post" action="/admin/albums/update-public-metadata">
+          <input type="hidden" name="albumId" value={album.id} />
+          <label class="admin-field">
+            閲覧者に表示するタイトル
+            <input type="text" name="title" value={album.title} required />
+          </label>
+          <label class="admin-field">
+            有効期限
+            <input type="text" name="expiresAt" value={album.expires_at ?? ''} placeholder="YYYY-MM-DDTHH:mm:ss.sssZ または空" />
+          </label>
+          <label class="admin-field">
+            閲覧者による写真の保存
+            <select name="downloadEnabled">
+              <option value="0" selected={album.download_enabled === 0}>不可</option>
+              <option value="1" selected={album.download_enabled === 1}>許可</option>
+            </select>
+          </label>
+          <button type="submit" class="admin-button admin-button-secondary">アルバム情報を保存</button>
+        </form>
+        <p class="admin-meta">作成 {album.created_at} ・ 更新 {album.updated_at}</p>
+        <div class="admin-share-actions">
+          {album.enabled === 1 ? (
+            <form method="post" action="/admin/albums/disable">
+              <input type="hidden" name="albumId" value={album.id} />
+              <button type="submit" class="admin-button admin-button-secondary">無効化</button>
+            </form>
+          ) : null}
+          <form method="post" action="/admin/albums/sync-target-remove">
+            <input type="hidden" name="albumId" value={album.id} />
+            <button type="submit" class="admin-button admin-button-secondary">同期対象を外す</button>
+          </form>
+          <form method="post" action="/admin/albums/confirm-delete">
+            <input type="hidden" name="albumId" value={album.id} />
+            <button type="submit" class="admin-button admin-button-danger">削除確認プレビュー</button>
+          </form>
+        </div>
+      </details>
+    </article>
   )
 }
 
@@ -356,9 +399,14 @@ export function AdminOpsPage({ summary }: { summary: AdminOpsSummary }) {
  * Never renders: password_hash, session tokens, photoprism_album_uid, R2 keys,
  * transform settings, fail_count, locked_until, or PhotoPrism/NAS source data.
  */
-export function AdminPermissionsPage({ options }: { options: AssignmentOptions }) {
+export function AdminPermissionsPage({ options, selectedAlbumId }: {
+  options: AssignmentOptions
+  selectedAlbumId: string | undefined
+}) {
   const { users, albums, permissions, hasMore } = options
   const last = permissions.length > 0 ? permissions[permissions.length - 1] : undefined
+  const albumById = new Map(albums.map((album) => [album.id, album]))
+  const userById = new Map(users.map((user) => [user.id, user]))
 
   return (
     <Layout title="権限一覧" area="admin">
@@ -366,14 +414,16 @@ export function AdminPermissionsPage({ options }: { options: AssignmentOptions }
         ← 管理コンソールへ
       </a>
       <h1 class="admin-page-title">権限一覧</h1>
-      <form class="admin-form admin-panel" method="post" action="/admin/permissions/grant">
+      <a class="admin-back-link" href="/admin/albums#album-list">アルバムの共有設定へ</a>
+      <form id="grant-permission" class="admin-form admin-panel" method="post" action="/admin/permissions/grant">
         <h2 class="admin-section-heading">権限を付与</h2>
         <label class="admin-field">
           アルバム
           <select name="albumId" required>
+            <option value="" disabled selected={selectedAlbumId === undefined || !albumById.has(selectedAlbumId)}>アルバムを選択</option>
             {albums.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.title}{a.enabled === 0 ? ' (無効)' : ''}
+              <option key={a.id} value={a.id} selected={a.id === selectedAlbumId}>
+                {a.title} ・ {a.id}{a.enabled === 0 ? ' (無効)' : ''}
               </option>
             ))}
           </select>
@@ -381,42 +431,51 @@ export function AdminPermissionsPage({ options }: { options: AssignmentOptions }
         <label class="admin-field">
           ユーザー
           <select name="userId" required>
+            <option value="" disabled selected>ユーザーを選択</option>
             {users.map((u) => (
               <option key={u.id} value={u.id}>
-                {u.display_name}{u.enabled === 0 ? ' (無効)' : ''}
+                {u.display_name} ・ {u.id}{u.enabled === 0 ? ' (無効)' : ''}
               </option>
             ))}
           </select>
         </label>
-        <button type="submit" class="admin-button admin-button-primary">付与</button>
+        <button type="submit" class="admin-button admin-button-primary">権限を付与</button>
       </form>
+      <h2 class="admin-section-heading">付与済みの権限</h2>
       {permissions.length === 0 ? (
         <p class="admin-notice admin-notice-empty">権限がありません</p>
       ) : (
         <div class="admin-table-scroll">
-          <table class="admin-table">
+          <table class="admin-table admin-permissions-table">
             <thead>
               <tr>
-                <th>アルバムID</th>
-                <th>ユーザーID</th>
-                <th>作成日時</th>
-                <th>操作</th>
+                <th scope="col">アルバム</th>
+                <th scope="col">ユーザー</th>
+                <th scope="col">付与日時</th>
+                <th scope="col">操作</th>
               </tr>
             </thead>
             <tbody>
               {permissions.map((p) => (
                 <tr key={`${p.album_id}/${p.user_id}`}>
-                  <td>{p.album_id}</td>
-                  <td>{p.user_id}</td>
+                  <td>
+                    <strong>{albumById.get(p.album_id)?.title ?? '名称を確認できません'}</strong>
+                    <div class="admin-meta">ID {p.album_id}</div>
+                  </td>
+                  <td>
+                    <strong>{userById.get(p.user_id)?.display_name ?? '表示名を確認できません'}</strong>
+                    <div class="admin-meta">ID {p.user_id}</div>
+                  </td>
                   <td>{p.created_at}</td>
                   <td>
-                    <div class="admin-action-group">
+                    <details>
+                      <summary>取り消し</summary>
                       <form class="admin-row-form" method="post" action="/admin/permissions/revoke">
                         <input type="hidden" name="albumId" value={p.album_id} />
                         <input type="hidden" name="userId" value={p.user_id} />
-                        <button type="submit" class="admin-button admin-button-secondary">取り消し</button>
+                        <button type="submit" class="admin-button admin-button-danger">このユーザーの権限を取り消す</button>
                       </form>
-                    </div>
+                    </details>
                   </td>
                 </tr>
               ))}
@@ -474,18 +533,30 @@ export function AdminSyncPage({
         ← 管理コンソールへ
       </a>
       <h1 class="admin-page-title">同期状態</h1>
-      {isSyncPending && (<p class="admin-notice admin-notice-warning">画像同期リクエスト処理待ち</p>)}
-      {isCatalogRefreshPending && (<p class="admin-notice admin-notice-warning">カタログ更新リクエスト処理待ち</p>)}
-      <form class="admin-action-form" method="post" action="/admin/sync/request">
-        <input type="hidden" name="kind" value="sync-now" />
-        <button type="submit" class="admin-button admin-button-primary">今すぐ同期</button>
-      </form>
-      <form class="admin-action-form" method="post" action="/admin/catalog-refresh/request">
-        <input type="hidden" name="kind" value="publish-catalog" />
-        <button type="submit" class="admin-button admin-button-secondary">カタログを更新</button>
-      </form>
-      <p class="admin-meta">カタログ更新はアルバム一覧だけを更新し、画像の同期・アップロードは行いません。</p>
+      <div class="admin-sync-actions">
+        <section id="catalog-refresh" class="admin-panel">
+          <h2 class="admin-section-heading">カタログ更新</h2>
+          <p class="admin-meta">アルバム候補だけを更新します。完了後に同期対象を選べます。</p>
+          {isCatalogRefreshPending && (<p class="admin-notice admin-notice-warning">カタログ更新リクエスト処理待ち</p>)}
+          <form method="post" action="/admin/catalog-refresh/request">
+            <input type="hidden" name="kind" value="publish-catalog" />
+            <button type="submit" class="admin-button admin-button-primary">カタログを更新</button>
+          </form>
+        </section>
+        <section id="image-sync" class="admin-panel">
+          <h2 class="admin-section-heading">画像同期</h2>
+          <p class="admin-meta">設定済みの同期対象をまとめて同期します。</p>
+          {isSyncPending && (<p class="admin-notice admin-notice-warning">画像同期リクエスト処理待ち</p>)}
+          <form method="post" action="/admin/sync/request">
+            <input type="hidden" name="kind" value="sync-now" />
+            <button type="submit" class="admin-button admin-button-primary">今すぐ同期</button>
+          </form>
+        </section>
+      </div>
       <h2 class="admin-section-heading">直近の処理結果</h2>
+      <p class="admin-meta">
+        ページを再読み込みして完了を確認し、<a href="/admin/albums#album-list">アルバム一覧</a>で同期対象や共有準備を確認してください。
+      </p>
       {syncResult === null ? (
         <p class="admin-notice admin-notice-empty">集計はまだ報告されていません</p>
       ) : (

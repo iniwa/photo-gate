@@ -30,13 +30,23 @@ describe('static asset headers', () => {
   Cache-Control: public, max-age=31536000, immutable
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
+
+/sharing-ui-v1.css
+  Cache-Control: public, max-age=31536000, immutable
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+
+/batch-download-v2.js
+  Cache-Control: public, max-age=31536000, immutable
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
 `)
     expect(headers).not.toContain('/styles.css')
     expect(existsSync(resolve(process.cwd(), 'public/styles.css'))).toBe(false)
   })
 
   it('serves versioned client-side ZIP assets without changing the legacy app asset', () => {
-    const batch = readFileSync(resolve(process.cwd(), 'public/batch-download-v1.js'), 'utf8')
+    const batch = readFileSync(resolve(process.cwd(), 'public/batch-download-v2.js'), 'utf8')
     const zip = readFileSync(resolve(process.cwd(), 'public/zip-store-v1.js'), 'utf8')
     expect(batch).toContain("from '/zip-store-v1.js'")
     expect(batch).toContain('MAX_FILES = 20')
@@ -48,11 +58,10 @@ describe('static asset headers', () => {
   })
 
   it('keeps the enhanced selection bar usable on narrow screens', () => {
-    const css = readFileSync(resolve(process.cwd(), 'public/styles-v3.css'), 'utf8').replace(/\r\n/g, '\n')
-    expect(css).toContain('.selection-bar {\n  display: flex;')
-    expect(css).toContain('flex-wrap: wrap;')
-    expect(css).toContain('.selection-form:has(input[name=\'photoId\']:checked) .selection-bar {\n      display: grid;')
-    expect(css).toContain('grid-template-columns: repeat(2, minmax(0, 1fr));')
+    const css = readFileSync(resolve(process.cwd(), 'public/sharing-ui-v1.css'), 'utf8').replace(/\r\n/g, '\n')
+    expect(css).toContain('.selection-bar {\n  position: sticky;')
+    expect(css).toContain('grid-template-columns: repeat(6, minmax(0, 1fr));')
+    expect(css).toContain('.selection-bar:not(.has-zip) .selection-submit')
   })
 
   it('defines the CSS-only justified timeline contract', () => {

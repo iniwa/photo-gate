@@ -233,7 +233,7 @@ export function registerAdminInventoryRoutes(
     }
 
     c.header('Cache-Control', 'no-store')
-    return c.html(<AdminPermissionsPage options={options} />)
+    return c.html(<AdminPermissionsPage options={options} selectedAlbumId={c.req.query('album')} />)
   })
 
   admin.get('/ops', async (c) => {

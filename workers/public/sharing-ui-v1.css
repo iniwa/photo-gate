@@ -1,0 +1,156 @@
+/* Shared album setup and photo-saving controls layered over styles-v3.css. */
+.admin-share-steps {
+  display: grid;
+  gap: 0.625rem;
+  padding-inline-start: 1.5rem;
+}
+
+.admin-album-list,
+.admin-sync-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  align-items: start;
+  gap: 1rem;
+}
+
+.admin-album-card,
+.admin-sync-actions > .admin-panel {
+  max-width: none;
+  min-width: 0;
+}
+
+.admin-album-heading,
+.admin-permissions-table td {
+  overflow-wrap: anywhere;
+}
+
+.admin-share-status strong {
+  color: var(--amber);
+}
+
+.admin-share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.admin-share-actions a {
+  text-decoration: none;
+}
+
+.admin-album-card details,
+.admin-permissions-table details {
+  border-top: 1px solid var(--hairline);
+}
+
+.admin-album-card summary,
+.admin-permissions-table summary {
+  padding-block: 0.75rem;
+  cursor: pointer;
+}
+
+.admin-album-card details[open] > * + * {
+  margin-bottom: 0.75rem;
+}
+
+.admin-permissions-table .admin-meta {
+  margin-top: 0.25rem;
+}
+
+.selection-help,
+.selection-zip-limit {
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.selection-form {
+  padding-bottom: 0;
+}
+
+.selection-bar {
+  position: sticky;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.selection-quality {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.selection-bar.has-zip .selection-submit {
+  background: transparent;
+  border: 1px solid var(--hairline);
+  color: var(--text);
+}
+
+.selection-bar.has-zip .selection-submit:hover {
+  background: var(--surface-raised);
+}
+
+.selection-batch-download {
+  background: var(--amber);
+  color: var(--on-amber);
+}
+
+.selection-batch-download:hover:not(:disabled) {
+  background: var(--amber-strong);
+}
+
+.selection-batch-download,
+.selection-submit {
+  padding-inline: 0.5rem;
+  white-space: normal;
+}
+
+.selection-zip-limit,
+.selection-zip-status {
+  flex-basis: 100%;
+}
+
+.selection-zip-status:empty {
+  position: absolute;
+}
+
+@media (max-width: 640px) {
+  .admin-permissions-table {
+    min-width: 0;
+  }
+
+  .admin-permissions-table th,
+  .admin-permissions-table td {
+    padding: 0.5rem;
+  }
+
+  @supports selector(:has(*)) {
+    .selection-form:has(input[name='photoId']:checked) .selection-bar {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+  }
+
+  .selection-bar .selection-count-live {
+    grid-column: span 2;
+    white-space: normal;
+  }
+
+  .selection-quality,
+  .selection-zip-limit {
+    grid-column: 1 / -1;
+  }
+
+  .selection-select-all,
+  .selection-clear {
+    grid-column: span 2;
+  }
+
+  .selection-batch-download,
+  .selection-submit {
+    grid-column: span 3;
+  }
+
+  .selection-bar:not(.has-zip) .selection-submit {
+    grid-column: 1 / -1;
+  }
+}

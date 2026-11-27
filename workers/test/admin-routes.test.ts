@@ -1373,11 +1373,11 @@ describe('admin-routes: GET /admin/albums form rendering', () => {
     expect(body).not.toContain('name="enabled"')
   })
 
-  it('操作 column header present', async () => {
+  it('groups the album settings under a named disclosure', async () => {
     const app = makeApp(goodAuth(), undefined, makeAlbumRepo([SAMPLE_ALBUM]))
     const res = await getAdmin(app, { path: '/admin/albums' })
     const body = await res.text()
-    expect(body).toContain('操作')
+    expect(body).toContain('<summary>アルバム情報の編集・管理</summary>')
   })
 
   it('body does NOT contain photoprism_album_uid', async () => {
@@ -5345,6 +5345,23 @@ const SAMPLE_ASSIGNMENT_ALBUM_DISABLED = {
 }
 
 describe('admin-routes: GET /admin/permissions assignment UI', () => {
+  it('preselects the linked album and identifies the exact permission in the revoke row', async () => {
+    const album = SAMPLE_ASSIGNMENT_ALBUM_ENABLED
+    const user = SAMPLE_ASSIGNMENT_USER_ENABLED
+    const app = makeApp(goodAuth(), undefined, undefined, makePermissionRepoWithOptions({
+      albums: [album, SAMPLE_ASSIGNMENT_ALBUM_DISABLED],
+      users: [user, SAMPLE_ASSIGNMENT_USER_DISABLED],
+    }, [{ album_id: album.id, user_id: user.id, created_at: SAMPLE_PERM.created_at }]))
+    const body = await (await getAdmin(app, { path: `/admin/permissions?album=${album.id}` })).text()
+    expect(body).toContain(`<option value="${album.id}" selected=""`)
+    const row = body.split('<tbody>')[1]!
+    expect(row).toContain(`<strong>${album.title}</strong>`)
+    expect(row).toContain(`<strong>${user.display_name}</strong>`)
+    expect(row).toContain('action="/admin/permissions/revoke"')
+    expect(row).toContain(`name="albumId" value="${album.id}"`)
+    expect(row).toContain(`name="userId" value="${user.id}"`)
+  })
+
   it('renders <select name="albumId"> for grant form', async () => {
     const app = makeApp(goodAuth(), undefined, undefined, makePermissionRepoWithOptions({}))
     const res = await getAdmin(app, { path: '/admin/permissions' })
@@ -6323,15 +6340,15 @@ describe('admin-routes: GET /admin/albums catalog picker', () => {
     const app = makeApp(goodAuth(), undefined, makeAlbumRepo([SAMPLE_ALBUM]), undefined, undefined, undefined, undefined, undefined, undefined, makeMissingCatalogRepo())
     const res = await getAdmin(app, { path: '/admin/albums' })
     const html = await res.text()
-    const syncSection = html.slice(html.indexOf('sync-target-upsert'))
-    expect(syncSection).not.toContain('<select')
+    expect(html).not.toContain('name="catalogId"')
+    expect(html).toContain('カタログ未取得')
   })
 
-  it('catalog available but empty → renders カタログ未取得', async () => {
+  it('distinguishes an empty catalog from a catalog that has not been fetched', async () => {
     const app = makeApp(goodAuth(), undefined, makeAlbumRepo([SAMPLE_ALBUM]), undefined, undefined, undefined, undefined, undefined, undefined, makeAvailableCatalogRepo([]))
     const res = await getAdmin(app, { path: '/admin/albums' })
     const html = await res.text()
-    expect(html).toContain('カタログ未取得')
+    expect(html).toContain('カタログに選べるアルバムがありません')
   })
 
   it('catalog getCatalog throws → 500 no-store', async () => {

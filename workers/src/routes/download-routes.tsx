@@ -275,7 +275,7 @@ function SelectionResultPage({
   variant: 'thumb' | 'preview'
   photos: { id: string; title: string }[]
 }) {
-  const variantLabel = variant === 'thumb' ? '低画質 (WebP)' : '高画質 (JPEG)'
+  const variantLabel = variant === 'thumb' ? '軽量（WebP）' : '高画質（JPEG）'
   return (
     <Layout title={`ダウンロード — ${albumTitle}`} authenticated>
       <a class="detail-back-link" href={`/albums/${albumId}`}>
