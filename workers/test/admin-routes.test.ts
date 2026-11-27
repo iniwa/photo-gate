@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { Hono } from 'hono'
 import { createAdminRoutes } from '../src/routes/admin.js'
 import { normalizeEmail, parseAdminAllowlist } from '../src/middleware/require-admin.js'
@@ -323,7 +323,7 @@ function makeThrowingCreateAlbumRepo(): AlbumRepo {
 }
 
 type PermissionRepo = {
-  listAssignmentOptions(after?: { albumId: string; userId: string }): Promise<AssignmentOptions>
+  listAssignmentOptions(after?: { albumId: string; userId: string }, albumId?: string): Promise<AssignmentOptions>
   grantPermission(albumId: string, userId: string, createdAt: string): Promise<void>
   revokePermission(albumId: string, userId: string): Promise<void>
 }
@@ -1377,7 +1377,7 @@ describe('admin-routes: GET /admin/albums form rendering', () => {
     const app = makeApp(goodAuth(), undefined, makeAlbumRepo([SAMPLE_ALBUM]))
     const res = await getAdmin(app, { path: '/admin/albums' })
     const body = await res.text()
-    expect(body).toContain('<summary>アルバム情報の編集・管理</summary>')
+    expect(body).toContain('<summary>詳細設定と管理</summary>')
   })
 
   it('body does NOT contain photoprism_album_uid', async () => {
@@ -2269,25 +2269,12 @@ describe('admin-routes: POST /admin/permissions/revoke success', () => {
 // ---------------------------------------------------------------------------
 
 describe('admin-routes: GET /admin/permissions grant form rendering', () => {
-  it('body contains action="/admin/permissions/grant"', async () => {
+  it('first submits the selection to a read-only confirmation', async () => {
     const app = makeApp(goodAuth(), undefined, undefined, makeEmptyPermissionRepo())
     const res = await getAdmin(app, { path: '/admin/permissions' })
     const body = await res.text()
-    expect(body).toContain('action="/admin/permissions/grant"')
-  })
-
-  it('body contains input name="albumId" for grant form', async () => {
-    const app = makeApp(goodAuth(), undefined, undefined, makeEmptyPermissionRepo())
-    const res = await getAdmin(app, { path: '/admin/permissions' })
-    const body = await res.text()
-    expect(body).toContain('name="albumId"')
-  })
-
-  it('body contains input name="userId" for grant form', async () => {
-    const app = makeApp(goodAuth(), undefined, undefined, makeEmptyPermissionRepo())
-    const res = await getAdmin(app, { path: '/admin/permissions' })
-    const body = await res.text()
-    expect(body).toContain('name="userId"')
+    expect(body).toContain('method="get" action="/admin/permissions"')
+    expect(body).not.toContain('action="/admin/permissions/grant"')
   })
 
   it('body contains action="/admin/permissions/revoke" when permission row present', async () => {
@@ -5348,34 +5335,63 @@ describe('admin-routes: GET /admin/permissions assignment UI', () => {
   it('preselects the linked album and identifies the exact permission in the revoke row', async () => {
     const album = SAMPLE_ASSIGNMENT_ALBUM_ENABLED
     const user = SAMPLE_ASSIGNMENT_USER_ENABLED
-    const app = makeApp(goodAuth(), undefined, undefined, makePermissionRepoWithOptions({
+    const repo = makePermissionRepoWithOptions({
       albums: [album, SAMPLE_ASSIGNMENT_ALBUM_DISABLED],
       users: [user, SAMPLE_ASSIGNMENT_USER_DISABLED],
-    }, [{ album_id: album.id, user_id: user.id, created_at: SAMPLE_PERM.created_at }]))
+    }, [{ album_id: album.id, user_id: user.id, created_at: SAMPLE_PERM.created_at }], true)
+    const list = vi.spyOn(repo, 'listAssignmentOptions')
+    const app = makeApp(goodAuth(), undefined, undefined, repo)
     const body = await (await getAdmin(app, { path: `/admin/permissions?album=${album.id}` })).text()
+    expect(list).toHaveBeenCalledWith(undefined, album.id)
+    expect(body).toContain(`album=${album.id}&amp;after_album=${album.id}&amp;after_user=${user.id}`)
     expect(body).toContain(`<option value="${album.id}" selected=""`)
-    const row = body.split('<tbody>')[1]!
-    expect(row).toContain(`<strong>${album.title}</strong>`)
-    expect(row).toContain(`<strong>${user.display_name}</strong>`)
-    expect(row).toContain('action="/admin/permissions/revoke"')
-    expect(row).toContain(`name="albumId" value="${album.id}"`)
-    expect(row).toContain(`name="userId" value="${user.id}"`)
+    const confirmation = body.match(/<details><summary>取り消す組み合わせを確認<\/summary>(.*?)<\/details>/)?.[1]
+    expect(confirmation).toContain(`<strong>${album.title}</strong>`)
+    expect(confirmation).toContain(`<strong>${user.display_name}</strong>`)
+    expect(confirmation).toContain('action="/admin/permissions/revoke"')
+    expect(confirmation).toContain(`name="albumId" value="${album.id}"`)
+    expect(confirmation).toContain(`name="userId" value="${user.id}"`)
   })
 
-  it('renders <select name="albumId"> for grant form', async () => {
+  it('renders the album selector for grant confirmation', async () => {
     const app = makeApp(goodAuth(), undefined, undefined, makePermissionRepoWithOptions({}))
     const res = await getAdmin(app, { path: '/admin/permissions' })
     const body = await res.text()
-    expect(body).toContain('name="albumId"')
-    expect(body).toMatch(/<select[^>]*name="albumId"/)
+    expect(body).toMatch(/<select[^>]*name="album"/)
   })
 
-  it('renders <select name="userId"> for grant form', async () => {
+  it('renders the viewer selector for grant confirmation', async () => {
     const app = makeApp(goodAuth(), undefined, undefined, makePermissionRepoWithOptions({}))
     const res = await getAdmin(app, { path: '/admin/permissions' })
     const body = await res.text()
-    expect(body).toContain('name="userId"')
-    expect(body).toMatch(/<select[^>]*name="userId"/)
+    expect(body).toMatch(/<select[^>]*name="viewer"/)
+  })
+
+  it('renders a grant form for the confirmed pair without granting on GET', async () => {
+    const album = SAMPLE_ASSIGNMENT_ALBUM_ENABLED
+    const user = SAMPLE_ASSIGNMENT_USER_ENABLED
+    const repo = makePermissionRepoWithOptions({ albums: [album], users: [user] })
+    const grant = vi.spyOn(repo, 'grantPermission')
+    const app = makeApp(goodAuth(), undefined, undefined, repo)
+    const res = await getAdmin(app, { path: `/admin/permissions?album=${album.id}&viewer=${user.id}` })
+    expect(res.status).toBe(200)
+    expect(res.headers.get('cache-control')).toBe('no-store')
+    const form = (await res.text()).match(/<form[^>]*action="\/admin\/permissions\/grant"[^>]*>(.*?)<\/form>/)?.[1]
+    expect(form).toContain(`<strong>${album.title}</strong>`)
+    expect(form).toContain(`<strong>${user.display_name}</strong>`)
+    expect(form).toContain(`name="albumId" value="${album.id}"`)
+    expect(form).toContain(`name="userId" value="${user.id}"`)
+    expect(grant).not.toHaveBeenCalled()
+  })
+
+  it('rejects a viewer absent from the inventory without displaying a grant form', async () => {
+    const album = SAMPLE_ASSIGNMENT_ALBUM_ENABLED
+    const repo = makePermissionRepoWithOptions({ albums: [album] })
+    const app = makeApp(goodAuth(), undefined, undefined, repo)
+    const res = await getAdmin(app, { path: `/admin/permissions?album=${album.id}&viewer=unknown-user` })
+    expect(res.status).toBe(404)
+    expect(res.headers.get('cache-control')).toBe('no-store')
+    expect(await res.text()).toBe('Not Found')
   })
 
   it('enabled album option renders album title', async () => {

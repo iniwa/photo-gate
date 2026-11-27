@@ -270,6 +270,8 @@ removed from the reserved-401 set; only `/api` and `/img` remain there.
 | `GET /admin/albums` | Any failure | `403 Forbidden` (generic, no-store) |
 | `GET /admin/permissions` | Verified + allowlisted | `200` read-only permission inventory (composite keyset-paginated; no JOIN) |
 | `GET /admin/permissions?after_album=<a>&after_user=<u>` | Verified + allowlisted | `200` next page; `400` on incomplete/invalid/repeated cursor params |
+| `GET /admin/permissions?album=<id>` | Verified + allowlisted | `200` permissions scoped to the selected album; pagination retains the filter |
+| `GET /admin/permissions?album=<id>&viewer=<id>` | Verified + allowlisted | `200` read-only confirmation of the pair before grant; `400` on invalid or repeated parameters, `404` when either selection is absent from the inventory |
 | `GET /admin/permissions` | Any failure | `403 Forbidden` (generic, no-store) |
 | `POST /admin/permissions/grant` | Verified + allowlisted + same-origin + form body | `303` to `/admin/permissions` (idempotent grant) |
 | `POST /admin/permissions/grant` | Any auth failure | `403 Forbidden` (generic, no-store) |

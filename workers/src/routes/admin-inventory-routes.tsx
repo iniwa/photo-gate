@@ -189,11 +189,20 @@ export function registerAdminInventoryRoutes(
     }
 
     c.header('Cache-Control', 'no-store')
+    const catalogById = catalog.status === 'available'
+      ? new Map(catalog.albums.map((entry) => [entry.catalogId, entry.title]))
+      : new Map<string, string>()
+    const syncSourceByAlbumId = targets === null ? null : new Map(
+      targets.map((target) => [target.albumId, catalogById.get(target.catalogId)]),
+    )
     return c.html(
       <AdminAlbumsPage
         page={page}
         catalog={catalog}
         readinessByAlbumId={buildAlbumReadiness(page, catalog, targets, facts, now)}
+        factsByAlbumId={new Map(facts?.map((fact) => [fact.albumId, fact]))}
+        syncSourceByAlbumId={syncSourceByAlbumId}
+        now={now}
       />,
     )
   })
@@ -210,6 +219,10 @@ export function registerAdminInventoryRoutes(
 
     const a = aa[0]
     const u = au[0]
+    const albumFilters = c.req.queries('album') ?? []
+    const viewers = c.req.queries('viewer') ?? []
+    const selectedAlbumId = albumFilters[0]
+    const selectedViewerId = viewers[0]
 
     // Both-or-neither: providing only one is invalid.
     if ((a === undefined) !== (u === undefined)) {
@@ -221,19 +234,35 @@ export function registerAdminInventoryRoutes(
       c.header('Cache-Control', 'no-store')
       return c.text('Bad Request', 400)
     }
+    if (
+      albumFilters.length > 1 || viewers.length > 1 ||
+      (selectedAlbumId !== undefined && (!isValidId(selectedAlbumId) || (a !== undefined && a !== selectedAlbumId))) ||
+      (selectedViewerId !== undefined && (!isValidId(selectedViewerId) || selectedAlbumId === undefined || a !== undefined))
+    ) {
+      c.header('Cache-Control', 'no-store')
+      return c.text('Bad Request', 400)
+    }
 
     const cursorArg = a === undefined ? undefined : { albumId: a, userId: u! }
 
     let options: AssignmentOptions
     try {
-      options = await depsFromEnv(c.env).permissionRepo.listAssignmentOptions(cursorArg)
+      options = await depsFromEnv(c.env).permissionRepo.listAssignmentOptions(cursorArg, selectedAlbumId)
     } catch {
       c.header('Cache-Control', 'no-store')
       return c.text('Internal Server Error', 500)
     }
 
     c.header('Cache-Control', 'no-store')
-    return c.html(<AdminPermissionsPage options={options} selectedAlbumId={c.req.query('album')} />)
+    if (
+      (selectedAlbumId !== undefined && !options.albums.some((album) => album.id === selectedAlbumId)) ||
+      (selectedViewerId !== undefined && !options.users.some((user) => user.id === selectedViewerId))
+    ) {
+      return c.text('Not Found', 404)
+    }
+    return c.html(
+      <AdminPermissionsPage options={options} selectedAlbumId={selectedAlbumId} selectedViewerId={selectedViewerId} />,
+    )
   })
 
   admin.get('/ops', async (c) => {

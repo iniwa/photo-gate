@@ -57,7 +57,7 @@ export interface AdminRouteDeps {
     getTargets?(): Promise<AdminSyncTarget[]>
   }
   permissionRepo: {
-    listAssignmentOptions(after?: { albumId: string; userId: string }): Promise<AssignmentOptions>
+    listAssignmentOptions(after?: { albumId: string; userId: string }, albumId?: string): Promise<AssignmentOptions>
     grantPermission(albumId: string, userId: string, createdAt: string): Promise<void>
     revokePermission(albumId: string, userId: string): Promise<void>
   }

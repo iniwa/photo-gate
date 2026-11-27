@@ -44,6 +44,13 @@ const LIST_SQL_WITH_CURSOR = `
   ORDER BY album_id ASC, user_id ASC
   LIMIT ?`
 
+const LIST_SQL_FOR_ALBUM = `
+  SELECT album_id, user_id, created_at
+  FROM album_permissions
+  WHERE album_id = ? AND user_id > ?
+  ORDER BY user_id ASC
+  LIMIT ?`
+
 const LIST_ASSIGNMENT_USERS_SQL = `
   SELECT id, display_name, enabled
   FROM users
@@ -148,7 +155,10 @@ export class AdminPermissionRepository {
    *   albums — id, title, enabled         (no photoprism_album_uid, transform settings)
    *   album_permissions — album_id, user_id, created_at
    */
-  async listAssignmentOptions(after?: { albumId: string; userId: string }): Promise<AssignmentOptions> {
+  async listAssignmentOptions(after?: { albumId: string; userId: string }, albumId?: string): Promise<AssignmentOptions> {
+    if (albumId !== undefined && (!isValidId(albumId) || (after !== undefined && after.albumId !== albumId))) {
+      throw new Error('invalid album filter')
+    }
     if (after !== undefined) {
       if (!isValidId(after.albumId) || !isValidId(after.userId)) {
         throw new Error('invalid cursor')
@@ -194,9 +204,11 @@ export class AdminPermissionRepository {
     const permLimit = ADMIN_PERMISSIONS_PAGE_SIZE + 1
     let rawPermsResult: D1Result<unknown>
     try {
-      const stmt = after !== undefined
-        ? this.db.prepare(LIST_SQL_WITH_CURSOR).bind(after.albumId, after.albumId, after.userId, permLimit)
-        : this.db.prepare(LIST_SQL_NO_CURSOR).bind(permLimit)
+      const stmt = albumId !== undefined
+        ? this.db.prepare(LIST_SQL_FOR_ALBUM).bind(albumId, after?.userId ?? '', permLimit)
+        : after !== undefined
+          ? this.db.prepare(LIST_SQL_WITH_CURSOR).bind(after.albumId, after.albumId, after.userId, permLimit)
+          : this.db.prepare(LIST_SQL_NO_CURSOR).bind(permLimit)
       rawPermsResult = await stmt.all<unknown>()
     } catch {
       throw databaseOperationError()
@@ -206,6 +218,7 @@ export class AdminPermissionRepository {
     const permissions: AdminPermissionSummary[] = []
     for (const row of rawPermsResult.results) {
       const perm = parsePermissionRow(row)
+      if (albumId !== undefined && perm.album_id !== albumId) throw databaseOperationError()
       const compositeKey = `${perm.album_id}\n${perm.user_id}`
       if (seen.has(compositeKey)) throw databaseOperationError()
       seen.add(compositeKey)

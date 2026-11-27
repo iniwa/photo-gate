@@ -910,6 +910,17 @@ describe('AdminPermissionRepository.listAssignmentOptions permission pagination'
     expect(result.hasMore).toBe(false)
   })
 
+  it('restricts the permission query to the selected album and resumes after its last user', async () => {
+    const albumId = VALID_ALBUM_ROW.id
+    const after = { albumId, userId: VALID_USER_ROW.id }
+    const row = { album_id: albumId, user_id: VALID_USER_ROW_2.id, created_at: NOW_TS }
+    const { db, queries } = makeOptionsDb([], [], [row])
+    const result = await new AdminPermissionRepository(db).listAssignmentOptions(after, albumId)
+    expect(queries[2]?.sql).toMatch(/WHERE album_id = \? AND user_id > \?/)
+    expect(queries[2]?.params).toEqual([albumId, after.userId, 51])
+    expect(result.permissions).toEqual([row])
+  })
+
   it('permissions do NOT expose password_hash, photoprism_album_uid, or title', async () => {
     const { db } = makeOptionsDb([], [], makePermRows(1))
     const result = await new AdminPermissionRepository(db).listAssignmentOptions()
