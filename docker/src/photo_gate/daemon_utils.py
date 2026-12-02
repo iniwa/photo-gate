@@ -25,15 +25,14 @@ def _safe_photo_counts(sync_result: object) -> tuple[int, int, int]:
 async def _sleep_with_request_polling(
     shutdown_event: asyncio.Event,
     sleep_fn: Callable[[float], object],
-    interval_seconds: int,
+    interval_seconds: float,
     poll_interval_seconds: int,
     poll_for_pending_request: Callable[[], object],
-) -> None:
-    """Sleep in bounded chunks and return early when either request appears."""
-    elapsed = 0.0
-    total = float(interval_seconds)
-    while elapsed < total and not shutdown_event.is_set():
-        chunk = min(float(poll_interval_seconds), total - elapsed)
+) -> float:
+    """Poll between sleep chunks and return the unused wait if interrupted."""
+    remaining = interval_seconds
+    while remaining > 0 and not shutdown_event.is_set():
+        chunk = min(poll_interval_seconds, remaining)
         waiter = asyncio.create_task(shutdown_event.wait())
         sleeper = asyncio.create_task(sleep_fn(chunk))
         try:
@@ -43,7 +42,8 @@ async def _sleep_with_request_polling(
                 task.cancel()
             await asyncio.gather(waiter, sleeper, return_exceptions=True)
         if shutdown_event.is_set():
-            return
-        elapsed += chunk
-        if elapsed < total and await poll_for_pending_request():
-            return
+            break
+        remaining -= chunk
+        if remaining > 0 and await poll_for_pending_request():
+            break
+    return remaining

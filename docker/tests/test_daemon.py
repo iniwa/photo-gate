@@ -1243,6 +1243,48 @@ def test_catalog_only_request_never_invokes_image_sync_and_publishes_result(tmp_
     assert results[-1]["photos"] == {"total": 0, "uploaded": 0, "skipped": 0}
 
 
+@pytest.mark.parametrize("remaining_wait", [0, 30, 60])
+def test_catalog_refresh_preserves_scheduled_sync_wait(tmp_path, remaining_wait):
+    from photo_gate.catalog_refresh_request import CATALOG_REFRESH_REQUEST_KEY
+    from photo_gate.sync_result import SYNC_RESULT_KEY
+
+    args = _daemon_args_with(tmp_path, max_runs=3, interval_seconds=60 + remaining_wait)
+    store = _KeyedOpsStore()
+    elapsed = 0
+    sync_times = []
+
+    async def record_sync(*args, **kwargs):
+        sync_times.append(elapsed)
+
+    async def sleep(seconds):
+        nonlocal elapsed
+        elapsed += seconds
+        if elapsed == 60:
+            store.objects[CATALOG_REFRESH_REQUEST_KEY] = _catalog_refresh_request_bytes()
+
+    async def publish_catalog():
+        return 0
+
+    code = asyncio.run(run_sync_daemon(
+        args,
+        config_loader=_FakeConfig,
+        client_factory=lambda cfg: _FakeClient(),
+        store_factory=lambda cfg: object(),
+        sync_fn=record_sync,
+        catalog_publish_fn=publish_catalog,
+        clock=lambda: _FIXED_TS,
+        sleep_fn=sleep,
+        status_store=store,
+    ))
+
+    assert code == 0
+    assert sync_times == [0, 60 + remaining_wait]
+    operations = [
+        json.loads(data)["operation"] for key, data, _ in store.puts if key == SYNC_RESULT_KEY
+    ]
+    assert operations == ["sync", "catalog-refresh", "sync"]
+
+
 def test_sync_result_aggregates_only_safe_counts(tmp_path):
     from types import SimpleNamespace
     from photo_gate.sync_result import SYNC_RESULT_KEY

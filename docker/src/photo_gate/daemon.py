@@ -158,6 +158,7 @@ async def run_sync_daemon(
 
     runs = 0
     exit_code = 0
+    remaining_sync_wait = 0.0
     _last_handled_request_id: str | None = None
     _last_handled_catalog_request_id: str | None = None
     _last_trigger_kind: str | None = None
@@ -168,6 +169,15 @@ async def run_sync_daemon(
     from .sync_request import REQUEST_POLL_INTERVAL
     from .sync_result import SyncRunSummary
     from .catalog_refresh_request import CATALOG_REFRESH_REQUEST_KEY
+
+    async def _has_pending_request() -> bool:
+        if await _poll_sync_request(
+            _status_store, clock, _last_handled_request_id, log
+        ) is not None:
+            return True
+        return await _poll_catalog_refresh_request(
+            _status_store, clock, _last_handled_catalog_request_id, log
+        ) is not None
 
     try:
         while not shutdown_event.is_set():
@@ -214,23 +224,19 @@ async def run_sync_daemon(
                 if args.max_runs > 0 and runs >= args.max_runs:
                     break
 
-                async def _catalog_sleep_has_pending_request() -> bool:
-                    if await _poll_sync_request(
-                        _status_store, clock, _last_handled_request_id, log
-                    ) is not None:
-                        return True
-                    return await _poll_catalog_refresh_request(
-                        _status_store, clock, _last_handled_catalog_request_id, log
-                    ) is not None
-
-                await _sleep_with_request_polling(
-                    shutdown_event,
-                    sleep_fn,
-                    args.interval_seconds,
-                    REQUEST_POLL_INTERVAL,
-                    _catalog_sleep_has_pending_request,
-                )
-                continue
+                if shutdown_event.is_set():
+                    break
+                # Resume the interrupted wait. If sync is already due, run
+                # it now so repeated catalog requests cannot defer it again.
+                if remaining_sync_wait > 0:
+                    remaining_sync_wait = await _sleep_with_request_polling(
+                        shutdown_event,
+                        sleep_fn,
+                        remaining_sync_wait,
+                        REQUEST_POLL_INTERVAL,
+                        _has_pending_request,
+                    )
+                    continue
 
             # Determine trigger kind for this attempt.
             _last_trigger_kind = "manual" if _pending_req is not None else "scheduled"
@@ -426,21 +432,12 @@ async def run_sync_daemon(
             if args.max_runs > 0 and runs >= args.max_runs:
                 break
 
-            async def _sleep_has_pending_request() -> bool:
-                if await _poll_sync_request(
-                    _status_store, clock, _last_handled_request_id, log
-                ) is not None:
-                    return True
-                return await _poll_catalog_refresh_request(
-                    _status_store, clock, _last_handled_catalog_request_id, log
-                ) is not None
-
-            await _sleep_with_request_polling(
+            remaining_sync_wait = await _sleep_with_request_polling(
                 shutdown_event,
                 sleep_fn,
                 args.interval_seconds,
                 REQUEST_POLL_INTERVAL,
-                _sleep_has_pending_request,
+                _has_pending_request,
             )
 
     except asyncio.CancelledError:

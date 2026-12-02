@@ -290,6 +290,8 @@ rules as a normal sync request, but accepts only `kind=publish-catalog`.
 
 Handling this request runs `publish-catalog` only. It does not list photos,
 download previews, encode images, upload derivatives, or modify a manifest.
+After a catalog refresh, the daemon resumes the remaining scheduled-image-sync
+wait. If the wait has already elapsed, the scheduled image sync runs next.
 The separate key preserves compatibility: a daemon that predates this release
 will ignore it rather than treating it as a normal image sync request.
 

@@ -688,6 +688,44 @@ def _make_tracking_client(
 
 
 @skip_no_pyvips
+def test_retry_after_partial_upload_keeps_previous_manifest_until_success():
+    uid = "uid001abc"
+    manifest_key = f"albums/{_ALBUM.album_id}/manifest.json"
+    thumb_key = f"albums/{_ALBUM.album_id}/thumbs/{uid}.webp"
+    preview_key = f"albums/{_ALBUM.album_id}/previews/{uid}.jpg"
+    cover_key = f"albums/{_ALBUM.album_id}/cover.webp"
+    old_hash, new_hash = "1" * 40, "2" * 40
+    previous = _schema2_manifest(
+        _ALBUM.album_id, _ALBUM.photoprism_album_uid, [(uid, old_hash)]
+    )
+    photos = [_photo_entry(uid, new_hash)]
+    store = _FakeStore(fail_on_key=preview_key, initial_objects={manifest_key: previous})
+
+    async def attempt():
+        async with _make_photoprism_client(photos, _tiny_jpeg()) as client:
+            return await sync_album(client, _ALBUM, store, _SETTINGS, _FIXED_TS)
+
+    async def run():
+        with pytest.raises(ExceptionGroup) as failure:
+            await attempt()
+        assert isinstance(failure.value.exceptions[0], RuntimeError)
+        assert await store.get(manifest_key) == previous
+        assert [key for key, _ in store.puts] == [thumb_key]
+
+        store._fail_on_key = None
+        store.puts.clear()
+        result = await attempt()
+        assert (result.photos_uploaded, result.photos_skipped) == (1, 0)
+        assert [key for key, _ in store.puts] == [
+            thumb_key, preview_key, cover_key, manifest_key
+        ]
+        manifest = json.loads(await store.get(manifest_key))
+        assert manifest["photos"][0]["sourceHash"] == new_hash
+
+    asyncio.run(run())
+
+
+@skip_no_pyvips
 def test_unchanged_photo_not_downloaded():
     """When a photo's hash matches the previous schema 2 manifest, no download is issued."""
     uid = "uid001abc"
